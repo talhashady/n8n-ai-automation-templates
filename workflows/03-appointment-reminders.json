@@ -1,0 +1,220 @@
+{
+  "name": "Daily appointment reminders (Google Sheets \u2192 Twilio SMS)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily appointment reminders by SMS\nEvery day at 6 PM, reads tomorrow's appointments from a Google Sheet (columns: id, name, phone, date YYYY-MM-DD, time, reminded) and texts each patient once. Marks the row so nobody gets two reminders.\n\nSet up: Google Sheets + Twilio credentials, sheet URL, and your timezone in workflow settings.",
+        "height": 300,
+        "width": 520
+      },
+      "id": "7550db5e-0425-5415-9315-72a9fc0cefc9",
+      "name": "Note ## Daily app",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 18
+            }
+          ]
+        }
+      },
+      "id": "a9e9ed42-5e1f-5fca-99c7-d59b59a79e34",
+      "name": "Every day 6 PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Appointments"
+        },
+        "options": {}
+      },
+      "id": "0d658f56-0d5f-556b-a8c9-6d4c20a77bad",
+      "name": "Read appointments",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const tomorrow = $now.plus({ days: 1 }).toISODate();\nreturn $input.all().filter(i => String(i.json.date) === tomorrow\n  && String(i.json.reminded || '').toLowerCase() !== 'yes'\n  && String(i.json.phone || '').trim() !== '');"
+      },
+      "id": "c0e96d9e-9064-50c2-91ee-52aeaa9549f7",
+      "name": "Tomorrow, not reminded",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+15550100000",
+        "to": "={{ $json.phone }}",
+        "message": "=Hi {{ $json.name.split(' ')[0] }}, a reminder of your Bright Smile Dental appointment tomorrow at {{ $json.time }}. Reply C to cancel or call +1 555 010 0000. Reply STOP to opt out.",
+        "options": {}
+      },
+      "id": "5d7a549a-5bab-5f1f-a005-bcbd4540397f",
+      "name": "Send reminder",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "twilioApi": {
+          "id": "",
+          "name": "Twilio account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Appointments"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "id"
+          ],
+          "value": {
+            "id": "={{ $('Tomorrow, not reminded').item.json.id }}",
+            "reminded": "yes"
+          },
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reminded",
+              "displayName": "reminded",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "af4ecb9b-7456-50e7-b1ac-f7a2cf3344e9",
+      "name": "Mark reminded",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every day 6 PM": {
+      "main": [
+        [
+          {
+            "node": "Read appointments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read appointments": {
+      "main": [
+        [
+          {
+            "node": "Tomorrow, not reminded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tomorrow, not reminded": {
+      "main": [
+        [
+          {
+            "node": "Send reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reminder": {
+      "main": [
+        [
+          {
+            "node": "Mark reminded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

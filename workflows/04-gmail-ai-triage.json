@@ -1,0 +1,314 @@
+{
+  "name": "Gmail inbox triage with AI \u2192 Sheet + urgent SMS alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Gmail inbox triage with AI\nEvery new email is classified by AI (lead, support, invoice, spam, other) with a one-line summary, logged to a sheet, and urgent ones trigger an SMS to the owner.\n\nSet up: Gmail, OpenAI, Google Sheets, Twilio credentials; the owner's phone number in 'Alert owner'.",
+        "height": 280,
+        "width": 520
+      },
+      "id": "516c66be-11a2-5bc3-8aec-8aa24d17f32d",
+      "name": "Note ## Gmail inb",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": true,
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ]
+        },
+        "options": {}
+      },
+      "id": "27faf9ba-18aa-56cc-bb33-6f53cf40793a",
+      "name": "New email",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0.3, response_format: { type: 'json_object' }, messages: [ { role: 'system', content: \"Classify the email for a small business. Reply as JSON: {\\\"category\\\": one of lead|support|invoice|spam|other, \\\"urgent\\\": true|false, \\\"summary\\\": one sentence}. Urgent = a customer is waiting, upset, or money/deadline is at stake today.\" }, { role: 'user', content: `From: ${$json.From}\\nSubject: ${$json.Subject}\\n\\n${String($json.snippet || '').slice(0, 1500)}` } ] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "0207dc93-5c8a-55eb-ada7-66c187767324",
+      "name": "AI classifies",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item, i) => {\n  const email = $('New email').itemMatching(i).json;\n  let r = {};\n  try { r = JSON.parse(item.json.choices[0].message.content); } catch (e) { r = {}; }\n  const allowed = ['lead', 'support', 'invoice', 'spam', 'other'];\n  return { json: {\n    id: email.id, from: email.From, subject: email.Subject,\n    category: allowed.includes(r.category) ? r.category : 'other',\n    urgent: r.urgent === true,\n    summary: String(r.summary || '').slice(0, 300),\n  } };\n});"
+      },
+      "id": "51ff45be-a48b-5f7b-be02-7308c3d76bc2",
+      "name": "Parse result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Inbox"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "time": "={{ $now.toISO() }}",
+            "from": "={{ $json.from }}",
+            "subject": "={{ $json.subject }}",
+            "category": "={{ $json.category }}",
+            "urgent": "={{ $json.urgent }}",
+            "summary": "={{ $json.summary }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "time",
+              "displayName": "time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "from",
+              "displayName": "from",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "urgent",
+              "displayName": "urgent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ff0498ba-9479-58d8-85d9-b205df93443c",
+      "name": "Log email",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "51d74738-f788-5832-b890-a4ef1260ac30",
+              "leftValue": "={{ $('Parse result').item.json.urgent }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "99f216d5-2d32-5021-b84f-894e3aef8fd3",
+      "name": "Urgent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "from": "+15550100000",
+        "to": "+15550199999",
+        "message": "=Urgent {{ $('Parse result').item.json.category }} email from {{ $('Parse result').item.json.from }}: {{ $('Parse result').item.json.summary }}",
+        "options": {}
+      },
+      "id": "dccef3ea-b2c1-527a-b99f-df9a38ba45c5",
+      "name": "Alert owner",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        -100
+      ],
+      "credentials": {
+        "twilioApi": {
+          "id": "",
+          "name": "Twilio account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "New email": {
+      "main": [
+        [
+          {
+            "node": "AI classifies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI classifies": {
+      "main": [
+        [
+          {
+            "node": "Parse result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse result": {
+      "main": [
+        [
+          {
+            "node": "Log email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log email": {
+      "main": [
+        [
+          {
+            "node": "Urgent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Urgent?": {
+      "main": [
+        [
+          {
+            "node": "Alert owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

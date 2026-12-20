@@ -1,0 +1,15 @@
+{
+  "name": "n8n-ai-automation-templates",
+  "private": true,
+  "description": "Validation tooling for the workflow templates",
+  "scripts": {
+    "build": "python3 tools/build_workflows.py",
+    "validate": "node tools/validate.js workflows/*.json"
+  },
+  "devDependencies": {
+    "n8n": "1.123.111"
+  },
+  "overrides": {
+    "xlsx": "0.18.5"
+  }
+}

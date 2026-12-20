@@ -1,0 +1,294 @@
+{
+  "name": "Lead form \u2192 AI reply \u2192 Gmail \u2192 Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lead form \u2192 AI reply \u2192 Gmail \u2192 Sheet\nPOST JSON {name, email, phone, message} to the webhook (website form, Typeform, Facebook Lead Ads via HTTP). An AI drafts a personal reply within a minute, Gmail sends it, and the lead is logged.\n\nSet up: OpenAI, Gmail and Google Sheets credentials; your sheet URL; edit the business details in the AI prompt.",
+        "height": 300,
+        "width": 520
+      },
+      "id": "6ef4b0ab-ca2f-59df-974d-7cbaf4ff01e9",
+      "name": "Note ## Lead form",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "d871026b-ec90-5001-9a53-50f428511c3d",
+      "name": "New lead",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "18a3a2d6-a374-5622-9d56-0c701cb5af02"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nconst email = String(b.email || '').trim().toLowerCase();\nif (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)) {\n  throw new Error('Lead rejected: invalid email');\n}\nreturn [{ json: {\n  name: String(b.name || 'there').trim().slice(0, 80),\n  email,\n  phone: String(b.phone || '').trim(),\n  message: String(b.message || '').trim().slice(0, 2000),\n  received_at: new Date().toISOString(),\n} }];"
+      },
+      "id": "77e84357-3048-518f-8719-3be422d8c8af",
+      "name": "Validate lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', temperature: 0.3, messages: [ { role: 'system', content: \"You write short, warm email replies for Bright Smile Dental. 3-4 sentences, plain text, no prices or medical advice. Thank them, answer what you can from their message, and invite them to book by replying or calling +1 555 010 0000. Sign off as 'The Bright Smile team'.\" }, { role: 'user', content: `Lead name: ${$json.name}\\nTheir message: ${$json.message}` } ] }) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "67808cf7-fe01-589d-b914-d0d6b057d6e2",
+      "name": "AI drafts reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "",
+          "name": "OpenAI account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Validate lead').item.json.email }}",
+        "subject": "=Thanks for reaching out, {{ $('Validate lead').item.json.name }}!",
+        "emailType": "text",
+        "message": "={{ $json.choices[0].message.content }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "3c2b92d6-29d7-5437-b448-affa481b496f",
+      "name": "Send reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "received_at": "={{ $('Validate lead').item.json.received_at }}",
+            "name": "={{ $('Validate lead').item.json.name }}",
+            "email": "={{ $('Validate lead').item.json.email }}",
+            "phone": "={{ $('Validate lead').item.json.phone }}",
+            "message": "={{ $('Validate lead').item.json.message }}",
+            "ai_reply": "={{ $('AI drafts reply').item.json.choices[0].message.content }}",
+            "status": "replied"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "received_at",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_reply",
+              "displayName": "ai_reply",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "99eddae6-ef30-553f-8ff0-577638b8dff2",
+      "name": "Log lead",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true } }}",
+        "options": {}
+      },
+      "id": "a18b0840-6494-535d-8d45-a181a8f63299",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "New lead": {
+      "main": [
+        [
+          {
+            "node": "Validate lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate lead": {
+      "main": [
+        [
+          {
+            "node": "AI drafts reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI drafts reply": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reply": {
+      "main": [
+        [
+          {
+            "node": "Log lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log lead": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
